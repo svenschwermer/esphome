@@ -1,0 +1,158 @@
+# Include this file from individual files like so:
+# 
+# esphome:
+#   name: adax-living-n
+#   friendly_name: "Living Room (North)"
+#   area: "Living Room"
+#   on_boot:
+#     then:
+#       pcf8563.read_time:
+# 
+# api:
+#   password: REDACTED
+# 
+# ota:
+#   - platform: esphome
+#     password: REDACTED
+# 
+# wifi:
+#   ssid: REDACTED
+#   password: REDACTED
+# 
+# <<: !include adax.yaml
+
+esp8266:
+  board: esp01_1m
+  framework:
+    version: 3.1.2
+    source: https://github.com/svenschwermer/Arduino.git
+  board_flash_mode: qio
+
+# Enable logging
+#logger:
+#  level: DEBUG
+
+# The status LED pin conflicts with UART TX, i.e. no logging
+status_led:
+  pin:
+    number: GPIO1 
+    inverted: yes
+
+i2c:
+  sda: GPIO2
+  scl: GPIO14
+  scan: false
+  frequency: 100kHz
+
+time:
+  - platform: pcf8563
+    address: 0x51
+    update_interval: never
+  - platform: homeassistant
+    on_time_sync:
+      then:
+        pcf8563.write_time:
+
+pcf8574:
+  - id: io_exp
+    address: 0x20
+
+switch:
+  - platform: gpio
+    id: heat_led
+    pin:
+      pcf8574: io_exp
+      number: 7
+      mode: OUTPUT
+      inverted: true
+  - platform: gpio
+    id: heater
+    pin: GPIO15
+
+sensor:
+  - platform: ntc
+    id: thermistor
+    sensor: thermistor_divider
+    calibration:
+      b_constant: 3950
+      reference_temperature: 25°C
+      reference_resistance: 10kOhm
+  - platform: resistance
+    id: thermistor_divider
+    sensor: tout
+    configuration: DOWNSTREAM
+    resistor: 91kOhm
+    reference_voltage: 3.0V
+  - platform: adc
+    id: tout
+    pin: A0
+    update_interval: 10s
+
+climate:
+  - platform: thermostat
+    id: heat_ctrl
+    name: Thermostat
+    sensor: thermistor
+    min_heating_off_time: 300s
+    min_heating_run_time: 300s
+    min_idle_time: 30s
+    heat_action:
+      - switch.turn_on: heater
+      - switch.turn_on: heat_led
+    idle_action:
+      - switch.turn_off: heater
+      - switch.turn_off: heat_led
+    target_temperature_change_action:
+      - component.update: seven_seg
+    default_preset: default
+    preset:
+      - name: default
+        mode: HEAT
+        default_target_temperature_low: 20 °C
+
+display:
+  - platform: mux_7seg
+    id: seven_seg
+    pcf8574: io_exp
+    common1:
+      number: GPIO13
+      inverted: yes
+      mode: OUTPUT
+    common2:
+      number: GPIO12
+      inverted: yes
+      mode: OUTPUT
+    lambda: |-
+      it.print(id(heat_ctrl).target_temperature);
+
+binary_sensor:
+  - platform: gpio
+    id: plus
+    pin:
+      number: GPIO3
+      inverted: yes
+      mode: INPUT_PULLUP
+    on_press:
+      then:
+        - lambda: |-
+            id(heat_ctrl).target_temperature += 1;
+        - climate.control:
+            id: heat_ctrl
+  - platform: gpio
+    id: minus
+    pin:
+      number: GPIO0
+      inverted: yes
+      mode: INPUT_PULLUP
+    on_press:
+      then:
+        - lambda: |-
+            id(heat_ctrl).target_temperature -= 1;
+        - climate.control:
+            id: heat_ctrl
+  - platform: gpio
+    name: OK
+    pin:
+      number: GPIO4
+      inverted: yes
+      mode: INPUT_PULLUP
