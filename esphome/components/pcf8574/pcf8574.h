@@ -30,6 +30,8 @@ class PCF8574Component : public Component,
 
   void dump_config() override;
 
+  void masked_write(uint16_t mask, uint16_t value);
+
  protected:
   bool digital_read_hw(uint8_t pin) override;
   bool digital_read_cache(uint8_t pin) override;
