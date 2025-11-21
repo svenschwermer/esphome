@@ -1,5 +1,5 @@
 # Include this file from individual files like so:
-# 
+#
 # esphome:
 #   name: adax-living-n
 #   friendly_name: "Living Room (North)"
@@ -7,42 +7,43 @@
 #   on_boot:
 #     then:
 #       pcf8563.read_time:
-# 
+#
 # api:
-#   password: REDACTED
-# 
+#   encryption:
+#     key: REDACTED
+#
 # ota:
 #   - platform: esphome
 #     password: REDACTED
-# 
+#
 # wifi:
 #   ssid: REDACTED
 #   password: REDACTED
-# 
-# <<: !include adax.yaml
+#
+# <<: !include adax-wt2.yaml
 
-esp8266:
-  board: esp01_1m
+esp32:
+  variant: esp32
+  flash_size: 4MB
+  cpu_frequency: 160MHz
   framework:
-    version: 3.1.2
-    source: https://github.com/svenschwermer/Arduino.git
-  board_flash_mode: qio
+    type: esp-idf
+    version: 5.5.1
 
 # Enable logging
-#logger:
-#  level: DEBUG
+logger:
+  level: DEBUG
 
-# The status LED pin conflicts with UART TX, i.e. no logging
 status_led:
   pin:
-    number: GPIO1 
-    inverted: yes
+    number: GPIO18
+    inverted: true
 
 i2c:
-  sda: GPIO2
-  scl: GPIO14
+  sda: GPIO16
+  scl: GPIO17
   scan: false
-  frequency: 100kHz
+  frequency: 400kHz
 
 time:
   - platform: pcf8563
@@ -53,39 +54,34 @@ time:
       then:
         pcf8563.write_time:
 
-pcf8574:
-  - id: io_exp
-    address: 0x20
-
 switch:
   - platform: gpio
     id: heat_led
     pin:
-      pcf8574: io_exp
-      number: 7
-      mode: OUTPUT
+      number: GPIO19
       inverted: true
   - platform: gpio
     id: heater
-    pin: GPIO15
+    pin: GPIO27
 
 sensor:
   - platform: ntc
     id: thermistor
     sensor: thermistor_divider
     calibration:
-      b_constant: 3950
-      reference_temperature: 25°C
-      reference_resistance: 10kOhm
+      - 25.28kOhm -> 5.0°C
+      - 10.0kOhm -> 25.0°C
+      - 4.388kOhm -> 45.0°C
   - platform: resistance
     id: thermistor_divider
-    sensor: tout
+    sensor: sensor_vp
     configuration: DOWNSTREAM
     resistor: 91kOhm
     reference_voltage: 3.0V
   - platform: adc
-    id: tout
-    pin: A0
+    id: sensor_vp
+    pin: GPIO36
+    attenuation: auto
     update_interval: 10s
 
 climate:
@@ -93,9 +89,9 @@ climate:
     id: heat_ctrl
     name: Thermostat
     sensor: thermistor
-    min_heating_off_time: 300s
-    min_heating_run_time: 300s
-    min_idle_time: 30s
+    min_heating_off_time: 120s
+    min_heating_run_time: 120s
+    min_idle_time: 10s
     heat_action:
       - switch.turn_on: heater
       - switch.turn_on: heat_led
@@ -104,24 +100,37 @@ climate:
       - switch.turn_off: heat_led
     target_temperature_change_action:
       - component.update: seven_seg
-    default_preset: default
-    preset:
-      - name: default
-        mode: HEAT
-        default_target_temperature_low: 20 °C
 
 display:
   - platform: mux_7seg
     id: seven_seg
-    pcf8574: io_exp
-    common1:
+    common_1:
+      number: GPIO14
+      inverted: true
+    common_2:
       number: GPIO13
-      inverted: yes
-      mode: OUTPUT
-    common2:
-      number: GPIO12
-      inverted: yes
-      mode: OUTPUT
+      inverted: true
+    seg_a:
+      number: GPIO23
+      inverted: true
+    seg_b:
+      number: GPIO21
+      inverted: true
+    seg_c:
+      number: GPIO25
+      inverted: true
+    seg_d:
+      number: GPIO26
+      inverted: true
+    seg_e:
+      number: GPIO33
+      inverted: true
+    seg_f:
+      number: GPIO32
+      inverted: true
+    seg_g:
+      number: GPIO4
+      inverted: true
     lambda: |-
       it.print(id(heat_ctrl).target_temperature);
 
@@ -129,9 +138,9 @@ binary_sensor:
   - platform: gpio
     id: plus
     pin:
-      number: GPIO3
-      inverted: yes
-      mode: INPUT_PULLUP
+      number: GPIO35
+      inverted: true
+      mode: INPUT
     on_press:
       then:
         - lambda: |-
@@ -141,9 +150,9 @@ binary_sensor:
   - platform: gpio
     id: minus
     pin:
-      number: GPIO0
-      inverted: yes
-      mode: INPUT_PULLUP
+      number: GPIO22
+      inverted: true
+      mode: INPUT
     on_press:
       then:
         - lambda: |-
@@ -153,6 +162,6 @@ binary_sensor:
   - platform: gpio
     name: OK
     pin:
-      number: GPIO4
-      inverted: yes
-      mode: INPUT_PULLUP
+      number: GPIO34
+      inverted: true
+      mode: INPUT
